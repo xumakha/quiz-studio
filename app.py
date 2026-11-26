@@ -316,8 +316,8 @@ class VideoTab(tk.Frame):
 
     def update_ai_summary(self):
         try:
-            conversation = self.host.ai_store.get(self.ai_conversation_id.get())
-            text = f"ChatGPT · {conversation['name'][:30]}"
+            self.host.ai_store.get(self.ai_conversation_id.get())
+            text = f"ChatGPT · {self.tab_name[:30]}"
         except (ValueError, sqlite3.Error):
             text = "ChatGPT · Chưa chọn hội thoại"
         self.ai_summary.configure(text=text)
@@ -1042,6 +1042,21 @@ class App(tk.Tk):
         self.save_workspace()
         return tab
 
+    def own_conversation(self, tab):
+        """Return the tab's own conversation id; a conversation shared with an earlier tab is copied for this one."""
+        conversation_id = tab.ai_conversation_id.get()
+        if not conversation_id:
+            return ""
+        try:
+            record = self.ai_store.get(conversation_id)
+            if any(other is not tab and other.ai_conversation_id.get() == conversation_id for other in self.tabs[:self.tabs.index(tab)]):
+                record = self.ai_store.create(tab.tab_name, record["instructions"])
+                tab.ai_conversation_id.set(record["id"])
+            return record["id"]
+        except (ValueError, sqlite3.Error):
+            tab.ai_conversation_id.set("")
+            return ""
+
     def save_workspace(self, tabs=None):
         records = [{"id": tab.profile_id, "name": tab.tab_name}
                    for tab in (self.tabs if tabs is None else tabs) if not tab.closing]
@@ -1057,6 +1072,7 @@ class App(tk.Tk):
         tab = VideoTab(self, self.next_tab_number, profile, config_dir)
         self.next_tab_number += 1
         self.tabs.append(tab)
+        self.own_conversation(tab)
         holder = tk.Frame(self.tab_strip, bg="white", padx=1, pady=4)
         holder.pack(side="left", padx=(0, 3), fill="y")
         select = tk.Button(holder, text="", command=lambda: self.select_tab(tab), relief="flat",
@@ -1266,7 +1282,7 @@ if __name__ == "__main__":
             from codex_video import output_schema
             local_conversation = host.ai_store.create("Hội thoại kiểm tra", "Giải thích ngắn gọn.")
             app.ai_conversation_id.set(local_conversation["id"])
-            assert "Hội thoại kiểm tra" in app.ai_summary.cget("text")
+            assert app.tab_name in app.ai_summary.cget("text")
             connection_window = app.open_chatgpt()
             assert connection_window.title() == "Kết nối ChatGPT"
             connection_window.destroy()

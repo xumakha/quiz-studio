@@ -291,7 +291,7 @@ def build_ui(app, saved):
     chatgpt_heading.pack(fill="x", padx=10, pady=(8, 4))
     app.ai_summary = label(chatgpt_heading, "ChatGPT · Chưa kết nối", 11, bold=True)
     app.ai_summary.pack(side="left")
-    button(chatgpt_heading, "Đổi hội thoại", app.choose_chatgpt_conversation, symbol="edit", height=26, width=116).pack(side="right")
+    button(chatgpt_heading, "Prompt của tab", app.choose_chatgpt_conversation, symbol="edit", height=26, width=124).pack(side="right")
     app.ai_prompt_entry = ctk.CTkEntry(chatgpt, textvariable=app.ai_prompt,
         placeholder_text="Ví dụ: Tạo 5 câu về thì hiện tại đơn, có giải thích và caption", height=34,
         fg_color="white", border_color=LINE, text_color=INK)

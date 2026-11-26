@@ -29,7 +29,6 @@ class AppCodexTests(unittest.TestCase):
                 with patch("chatgpt_ui.codex_video.login_status", return_value=(False, "Not logged in")):
                     window = tab.open_chatgpt()
                     self.assertEqual(window.title(), "Kết nối ChatGPT")
-                    window.conversation_name.set("English video")
                     window.instructions.insert("1.0", "Giải thích bằng tiếng Việt.")
                     pump(lambda: "Chưa đăng nhập" in window.status_variable.get())
                     self.assertEqual(host.ai_store.list(), [])
@@ -46,7 +45,6 @@ class AppCodexTests(unittest.TestCase):
                 with patch("chatgpt_ui.codex_video.login_status", return_value=(True, "Logged in using ChatGPT")):
                     window = tab.open_chatgpt()
                     self.assertEqual(window.instructions.get("1.0", "end-1c"), "Giải thích bằng tiếng Việt.")
-                    self.assertEqual(window.conversation_name.get(), "English video")
                     window.instructions.delete("1.0", "end")
                     window.instructions.insert("1.0", "Quy tắc mới: đúng 3 câu.")
                     window.effort_variable.set("high")
@@ -59,8 +57,8 @@ class AppCodexTests(unittest.TestCase):
                 self.assertEqual(window.instructions.get("1.0", "end-1c"), "Quy tắc mới: đúng 3 câu.")
                 window.destroy()
                 self.assertEqual(tab.ai_model.get(), "gpt-6-luna")
-                self.assertEqual(host.ai_store.get(conversation_id)["name"], "English video")
-                self.assertIn("English video", tab.ai_summary.cget("text"))
+                self.assertEqual(host.ai_store.get(conversation_id)["name"], "Một chút English")
+                self.assertIn("Một chút English", tab.ai_summary.cget("text"))
                 other = host.tabs[1]
                 original = tab.content_editor.source()
                 document = sample_document("multiple_choice")
@@ -128,6 +126,67 @@ class AppCodexTests(unittest.TestCase):
                 self.assertEqual(host.active_tab.ai_prompt.get(), "Tạo 5 câu tiếng Anh")
                 self.assertEqual(len(host.ai_store.turns(conversation_id)), before)
             finally:
+                host.close()
+
+    def test_each_tab_keeps_its_own_prompt(self):
+        with tempfile.TemporaryDirectory() as directory:
+            host = App(data_dir=directory)
+            host.withdraw()
+            first = host.active_tab
+            try:
+                def pump(condition, timeout=15):
+                    deadline = time.monotonic() + timeout
+                    while not condition() and time.monotonic() < deadline:
+                        host.update()
+                        time.sleep(0.01)
+                    self.assertTrue(condition(), "Timed out")
+
+                def save_prompt(tab, text):
+                    with patch("chatgpt_ui.codex_video.login_status", return_value=(True, "ok")):
+                        window = tab.open_chatgpt()
+                        window.instructions.delete("1.0", "end")
+                        window.instructions.insert("1.0", text)
+                        window.connect_button.invoke()
+                        pump(lambda: not window.winfo_exists())
+
+                save_prompt(first, "Prompt của tab 1")
+                second = host.tabs[1]
+                save_prompt(second, "Prompt của tab 2")
+                self.assertEqual(len({first.ai_conversation_id.get(), second.ai_conversation_id.get()}), 2)
+                self.assertEqual(host.ai_store.get(first.ai_conversation_id.get())["instructions"], "Prompt của tab 1")
+                # Editing tab 2 again, and opening a tab without a prompt, never touches tab 1.
+                save_prompt(second, "Tab 2 đã đổi")
+                third = host.tabs[2]
+                with patch("chatgpt_ui.codex_video.login_status", return_value=(True, "ok")):
+                    window = third.open_chatgpt()
+                    self.assertEqual(window.instructions.get("1.0", "end-1c"), "")
+                    window.destroy()
+                self.assertEqual(host.ai_store.get(first.ai_conversation_id.get())["instructions"], "Prompt của tab 1")
+                self.assertEqual(host.ai_store.get(second.ai_conversation_id.get())["instructions"], "Tab 2 đã đổi")
+                self.assertEqual(third.ai_conversation_id.get(), "")
+                # A new tab starts with a copy of the selected tab's prompt, not a shared conversation.
+                host.select_tab(first)
+                added = host.new_tab()
+                self.assertNotEqual(added.ai_conversation_id.get(), first.ai_conversation_id.get())
+                self.assertEqual(host.ai_store.get(added.ai_conversation_id.get())["instructions"], "Prompt của tab 1")
+                save_prompt(added, "Tab mới đổi")
+                self.assertEqual(host.ai_store.get(first.ai_conversation_id.get())["instructions"], "Prompt của tab 1")
+                # Tabs that were saved sharing one conversation are split when the app opens.
+                shared = first.ai_conversation_id.get()
+                third.ai_conversation_id.set(shared)
+                for tab in host.tabs:
+                    tab.mark_clean()
+                host.close()
+                host = App(data_dir=directory)
+                host.withdraw()
+                ids = [tab.ai_conversation_id.get() for tab in host.tabs if tab.ai_conversation_id.get()]
+                self.assertEqual(len(ids), len(set(ids)))
+                self.assertEqual(host.ai_store.get(host.tabs[0].ai_conversation_id.get())["instructions"], "Prompt của tab 1")
+                self.assertEqual(host.ai_store.get(host.tabs[2].ai_conversation_id.get())["instructions"], "Prompt của tab 1")
+                self.assertNotEqual(host.tabs[0].ai_conversation_id.get(), host.tabs[2].ai_conversation_id.get())
+            finally:
+                for tab in host.tabs:
+                    tab.mark_clean()
                 host.close()
 
 
