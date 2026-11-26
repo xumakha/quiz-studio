@@ -14,36 +14,8 @@ class ContentEditor:
         self.mode = DEFAULT_MODE
         self.drafts = {}
         self.variable = tk.StringVar(master=app, value=LABELS[DEFAULT_MODE])
-        area = box(parent, BG, corner_radius=8, border_width=1, border_color=LINE)
-        area.pack(fill="x", padx=18, pady=(16, 4))
-        choice_row = box(area)
-        choice_row.pack(fill="x", padx=12, pady=12)
-        label(choice_row, "DẠNG VIDEO", 10, MUTED, True, width=90).pack(side="left", padx=(0, 8))
-        dropdown(choice_row, self.variable, list(LABELS.values()), command=self.switch).pack(side="left", fill="x", expand=True)
-        self.guide = label(area, "Mỗi dạng có một bản nháp riêng. Dùng [en] cho đoạn tiếng Anh.", 11, MUTED, wraplength=360, justify="left")
-        self.guide.pack(fill="x", padx=12, pady=(0, 10))
-        area.bind("<Configure>", lambda event: self.guide.configure(wraplength=max(180, event.width-28)))
-        def fit_summary(event):
-            if event.widget is app:
-                if event.height < 820:
-                    self.guide.pack_forget()
-                elif not self.guide.winfo_manager():
-                    self.guide.pack(fill="x", padx=12, pady=(0, 10))
-        app.bind("<Configure>", fit_summary, add="+")
-        actions = box(parent)
-        actions.pack(fill="x", padx=18, pady=(10, 0))
-        actions.columnconfigure((0, 1), weight=1)
-        button(actions, "Dùng dữ liệu mẫu", self.sample, symbol="file-json", width=140).grid(row=0, column=0, sticky="ew", padx=(0, 4))
-        button(actions, "Chỉnh qua form", self.form, primary=True, symbol="edit", width=140).grid(row=0, column=1, sticky="ew", padx=(4, 8))
-        button(actions, "", app.open_json, symbol="folder", width=36).grid(row=0, column=2, padx=(0, 6))
-        button(actions, "", app.save_json, symbol="save", width=36).grid(row=0, column=3)
-        tools = box(parent)
-        tools.pack(fill="x", padx=18, pady=(8, 8))
-        button(tools, "Thêm", self.add, symbol="plus", width=70, height=32).pack(side="left")
-        button(tools, "Nhân bản", self.duplicate, symbol="copy", width=96, height=32).pack(side="left", padx=6)
-        button(tools, "Xóa", self.delete, symbol="trash", width=60, height=32).pack(side="left")
-        button(tools, "", lambda: self.move(1), symbol="down", width=32, height=32).pack(side="right")
-        button(tools, "", lambda: self.move(-1), symbol="up", width=32, height=32).pack(side="right", padx=6)
+        # The type selector and item toolbar are intentionally not shown; the guide label only receives status text.
+        self.guide = label(parent, "", 11, MUTED)
 
     def source(self):
         return self.app.text.get("1.0", "end-1c")

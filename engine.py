@@ -303,12 +303,14 @@ class Renderer:
         from preferences import BackgroundStore
         from video_language import english_video
         from speech_pacing import paced_prep, speech_segments
+        from math_speech import MATH_SPEECH_VERSION, math_to_speech
         english_layout = english_video(self.settings)
         paced = paced_prep(self.settings)
         cache = BackgroundStore().directory / "tts-cache"
         cache.mkdir(parents=True, exist_ok=True)
         # Keep older layouts' cache, but regenerate prep audio with punctuation pacing.
         identity = ["speech-prep-pacing-v2" if paced else "speech-preroll-v1", english_layout, text, self.settings.voice, self.settings.english_voice, self.settings.rate, self.settings.pitch]
+        identity.append(MATH_SPEECH_VERSION)
         if self.settings.voice == "local:adam":
             identity.append("vieneu-nano-adam-3.8.4-aba295eb-seed42")
         if self.settings.voice_studio.get("enabled"):
@@ -322,9 +324,22 @@ class Renderer:
             return
         parts = re.split(r"(\[en\].*?\[/en\])", text, flags=re.I | re.S)
         parts = [part for part in parts if re.search(r"\w", plain(part))]
-        chunks = [(words, part.lower().startswith("[en]"), gap, tempo)
-                  for part in parts
-                  for words, gap, tempo in (speech_segments(plain(part)) if paced else [(plain(part), 0, 1)])]
+        chunks = []
+        for part in parts:
+            english_part = part.lower().startswith("[en]")
+            english = english_layout or english_part
+            voice = self.settings.english_voice if english else self.settings.voice
+            if self.settings.voice_studio.get("enabled"):
+                role = voice.split(":", 1)[1] if voice.startswith("voicestudio:") else (
+                    "english" if english else "main")
+                language = self.settings.voice_studio.get("main_language", "vi") if role == "main" else "en"
+            else:
+                language = "en" if voice.lower().startswith(("en-", "google:en")) else "vi"
+            # Expand math before punctuation pacing, which would otherwise split
+            # fractions and LaTeX commands. All providers receive the same words.
+            spoken = math_to_speech(plain(part), language)
+            chunks.extend((words, english_part, gap, tempo)
+                          for words, gap, tempo in (speech_segments(spoken) if paced else [(spoken, 0, 1)]))
         files = []
         gaps = []
         for index, (part, english_part, gap, tempo) in enumerate(chunks):

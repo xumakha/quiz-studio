@@ -64,14 +64,12 @@ class VideoTab(tk.Frame):
         self.last_output = None
         self.job_exporting = False
         self.ai_generating = False
-        self.ai_conversation = None
         from modern_ui import build_ui
         build_ui(self, {**saved_background, **saved_settings})
         self.update_voice_studio_summary()
         self.voice.trace_add("write", lambda *args: self.update_voice_studio_summary())
-        self.update_openai_summary()
-        self.openai_conversation_id.trace_add("write", lambda *args: self.update_openai_summary())
-        self.openai_model.trace_add("write", lambda *args: self.update_openai_summary())
+        self.update_ai_summary()
+        self.ai_conversation_id.trace_add("write", lambda *args: self.update_ai_summary())
         for name in USER_DEFAULTS:
             getattr(self, name).trace_add("write", self.user_settings_changed)
         sample = "dmv_questions.json" if self.profile_id == "dmv-prep" else "questions.json"
@@ -316,42 +314,36 @@ class VideoTab(tk.Frame):
         from chatgpt_ui import choose_conversation
         return choose_conversation(self)
 
-    def update_openai_summary(self):
+    def update_ai_summary(self):
         try:
-            conversation = self.host.openai_store.get(self.openai_conversation_id.get())
-            state = "Sẵn sàng" if self.host.openai_key else "Cần API key"
-            text = f"{state} · {conversation['name'][:26]}"
+            conversation = self.host.ai_store.get(self.ai_conversation_id.get())
+            text = f"ChatGPT · {conversation['name'][:30]}"
         except (ValueError, sqlite3.Error):
-            text = "OpenAI API · Chưa chọn hội thoại"
-        self.openai_summary.configure(text=text)
+            text = "ChatGPT · Chưa chọn hội thoại"
+        self.ai_summary.configure(text=text)
 
-    def generate_openai_json(self):
+    def generate_ai_json(self):
         if self.busy:
             return False
-        if not self.host.openai_key or not self.openai_conversation_id.get():
+        if not self.ai_conversation_id.get():
             self.open_chatgpt()
             return False
-        prompt = self.openai_prompt.get().strip()
+        prompt = self.ai_prompt.get().strip()
         if not prompt:
             self.status.configure(text="Nhập yêu cầu tạo nội dung trước khi bấm Tạo & điền JSON.")
-            self.openai_prompt_entry.focus_set()
+            self.ai_prompt_entry.focus_set()
             return False
-        from openai_video import generate_video
-        conversation = self.openai_conversation_id.get()
-        if conversation in self.host.openai_inflight:
-            messagebox.showinfo("Hội thoại đang xử lý", "Một tab khác đang tạo nội dung trong hội thoại này. Hãy đợi hoàn tất.", parent=self)
-            return False
-        mode, model, channel = self.content_editor.mode, self.openai_model.get(), self.tab_name
-        key = self.host.openai_key
+        from codex_video import generate_video
+        conversation = self.ai_conversation_id.get()
+        mode, model, channel = self.content_editor.mode, self.ai_model.get(), self.tab_name
+        effort = self.ai_effort.get()
         original = self.content_editor.source()
-        self.host.openai_inflight.add(conversation)
-        self.ai_conversation = conversation
         self.ai_generating = True
         self.fill_json_button.configure(state="disabled")
 
         def job():
-            self.events.put(("log", "OpenAI đang tạo nội dung và JSON…"))
-            source = generate_video(self.host.openai_store, conversation, key, model, prompt, mode, channel, self.cancel)
+            self.events.put(("log", "ChatGPT đang tạo nội dung và JSON…"))
+            source = generate_video(self.host.ai_store, conversation, model, prompt, mode, channel, self.cancel, effort)
             return {"ai_source": source, "original": original}
 
         self.start_job(job)
@@ -913,9 +905,7 @@ class VideoTab(tk.Frame):
                 self.status.configure(text=text)
                 if kind != "log":
                     if self.ai_generating:
-                        self.host.openai_inflight.discard(self.ai_conversation)
                         self.ai_generating = False
-                        self.ai_conversation = None
                         self.fill_json_button.configure(state="normal")
                     self.busy = False
                     self.host.release_output(self)
@@ -973,10 +963,8 @@ class App(tk.Tk):
         self.data_dir = Path(data_dir) if data_dir is not None else data_directory()
         self.history_store = VideoHistoryStore(self.data_dir)
         self.history_window = None
-        from openai_video import ConversationStore
-        self.openai_store = ConversationStore(self.data_dir)
-        self.openai_key = os.environ.get("OPENAI_API_KEY", "").strip()
-        self.openai_inflight = set()
+        from codex_video import ConversationStore
+        self.ai_store = ConversationStore(self.data_dir)
         self.profiles = WorkspaceProfiles(self.data_dir)
         self.tabs = []
         self.active_tab = None
@@ -1274,13 +1262,13 @@ if __name__ == "__main__":
             from content_timeline import plan_item
             from content_renderer import render_scene
             assert app.content_editor.mode == DEFAULT_MODE
-            assert not app.openai_panel.winfo_manager()
-            from openai_video import output_schema
-            local_conversation = host.openai_store.create("Hội thoại kiểm tra", "Giải thích ngắn gọn.")
-            app.openai_conversation_id.set(local_conversation["id"])
-            assert "Cần API key" in app.openai_summary.cget("text") or host.openai_key
+            assert app.ai_panel.winfo_manager()
+            from codex_video import output_schema
+            local_conversation = host.ai_store.create("Hội thoại kiểm tra", "Giải thích ngắn gọn.")
+            app.ai_conversation_id.set(local_conversation["id"])
+            assert "Hội thoại kiểm tra" in app.ai_summary.cget("text")
             connection_window = app.open_chatgpt()
-            assert connection_window.title() == "Kết nối OpenAI API"
+            assert connection_window.title() == "Kết nối ChatGPT"
             connection_window.destroy()
             assert output_schema(DEFAULT_MODE)["properties"]["mode"]["enum"] == [DEFAULT_MODE]
             checked_settings = Settings(speech=False, width=180, height=320)
@@ -1335,14 +1323,14 @@ if __name__ == "__main__":
             assert len(host.tabs) == 5 and host.active_tab is host.tabs[0]
             assert host.tabs[1].tab_name == "Easy Prep đã lưu"
             assert host.history_store.load() == [checked_history]
-            assert host.active_tab.openai_conversation_id.get() == local_conversation["id"]
-            assert host.openai_store.get(local_conversation["id"])["name"] == "Hội thoại kiểm tra"
+            assert host.active_tab.ai_conversation_id.get() == local_conversation["id"]
+            assert host.ai_store.get(local_conversation["id"])["name"] == "Hội thoại kiểm tra"
             for index, tab in enumerate(host.tabs):
                 assert tab.brand.get() == f"PROFILE {index}"
                 assert tab.countdown.get() == index + 3
             host.close()
             check_data.cleanup()
-            report.write_text(json.dumps({"ok": True, "questions": 2, "default_mode": DEFAULT_MODE, "content_types": len(REGISTRY), "ffmpeg": ffmpeg, "progress_and_output_button": True, "workspace_tabs": True, "profile_persistence": True, "video_history": True, "openai_configuration": True}), encoding="utf-8")
+            report.write_text(json.dumps({"ok": True, "questions": 2, "default_mode": DEFAULT_MODE, "content_types": len(REGISTRY), "ffmpeg": ffmpeg, "progress_and_output_button": True, "workspace_tabs": True, "profile_persistence": True, "video_history": True, "ai_configuration": True}), encoding="utf-8")
         except Exception as error:
             report.write_text(json.dumps({"ok": False, "error": str(error)}), encoding="utf-8")
             sys.exit(1)

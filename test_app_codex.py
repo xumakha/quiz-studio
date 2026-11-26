@@ -1,0 +1,135 @@
+import json
+import tempfile
+import time
+import unittest
+from unittest.mock import patch
+
+from app import App
+from content_types import sample_document
+from test_codex_video import FakeCodex
+
+
+class AppCodexTests(unittest.TestCase):
+    def test_connect_generate_parallel_tabs_cancel_and_restore_conversation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            host = App(data_dir=directory)
+            host.withdraw()
+            tab = host.active_tab
+            errors = patch("app.messagebox.showerror")
+            errors.start()
+            try:
+                def pump(condition, timeout=15):
+                    deadline = time.monotonic() + timeout
+                    while not condition() and time.monotonic() < deadline:
+                        host.update()
+                        time.sleep(0.01)
+                    self.assertTrue(condition(), "Timed out waiting for AI task")
+
+                self.assertTrue(tab.ai_panel.winfo_manager())
+                with patch("chatgpt_ui.codex_video.login_status", return_value=(False, "Not logged in")):
+                    window = tab.open_chatgpt()
+                    self.assertEqual(window.title(), "Kết nối ChatGPT")
+                    window.conversation_name.set("English video")
+                    window.instructions.insert("1.0", "Giải thích bằng tiếng Việt.")
+                    pump(lambda: "Chưa đăng nhập" in window.status_variable.get())
+                    self.assertEqual(host.ai_store.list(), [])
+                    window.connect_button.invoke()
+                    pump(lambda: window.connect_button.cget("state") == "normal")
+                    self.assertIn("Chưa đăng nhập", window.message_variable.get())
+                    self.assertEqual(host.ai_store.list(), [])
+                with patch("chatgpt_ui.codex_video.login_status", return_value=(True, "Logged in using ChatGPT")):
+                    window.connect_button.invoke()
+                    pump(lambda: not window.winfo_exists())
+                conversation_id = tab.ai_conversation_id.get()
+                self.assertTrue(conversation_id)
+                # Reopening shows the saved instructions; editing them and connecting saves the change.
+                with patch("chatgpt_ui.codex_video.login_status", return_value=(True, "Logged in using ChatGPT")):
+                    window = tab.open_chatgpt()
+                    self.assertEqual(window.instructions.get("1.0", "end-1c"), "Giải thích bằng tiếng Việt.")
+                    self.assertEqual(window.conversation_name.get(), "English video")
+                    window.instructions.delete("1.0", "end")
+                    window.instructions.insert("1.0", "Quy tắc mới: đúng 3 câu.")
+                    window.effort_variable.set("high")
+                    window.connect_button.invoke()
+                    pump(lambda: not window.winfo_exists())
+                self.assertEqual(host.ai_store.get(conversation_id)["instructions"], "Quy tắc mới: đúng 3 câu.")
+                self.assertEqual(len(host.ai_store.list()), 1)
+                self.assertEqual(tab.ai_effort.get(), "high")
+                window = tab.open_chatgpt()
+                self.assertEqual(window.instructions.get("1.0", "end-1c"), "Quy tắc mới: đúng 3 câu.")
+                window.destroy()
+                self.assertEqual(tab.ai_model.get(), "gpt-6-luna")
+                self.assertEqual(host.ai_store.get(conversation_id)["name"], "English video")
+                self.assertIn("English video", tab.ai_summary.cget("text"))
+                other = host.tabs[1]
+                original = tab.content_editor.source()
+                document = sample_document("multiple_choice")
+                document["title"] = "AI generated title"
+                document["caption"] = "Generated caption\n#quiz"
+                tab.ai_prompt.set("Tạo 5 câu tiếng Anh")
+
+                with FakeCodex(document, released=False) as codex:
+                    self.assertTrue(tab.generate_ai_json())
+                    self.assertFalse(tab.generate_ai_json())  # same tab is busy
+                    host.select_tab(other)
+                    self.assertFalse(tab.cancel.is_set())
+                    # A second tab on the same conversation starts immediately.
+                    other.ai_conversation_id.set(conversation_id)
+                    other.ai_prompt.set("Khác")
+                    with patch("app.messagebox.showinfo") as info:
+                        self.assertTrue(other.generate_ai_json())
+                        info.assert_not_called()
+                    pump(lambda: len(codex.processes) == 2)
+                    codex.release.set()
+                    pump(lambda: not tab.busy and not other.busy)
+                host.select_tab(tab)
+                self.assertEqual(json.loads(tab.content_editor.source()), document)
+                self.assertTrue(tab.rows and tab.preview_image and tab.dirty)
+                tab.text.edit_undo()
+                self.assertEqual(tab.content_editor.source(), original)
+                tab.validate()
+                self.assertEqual(len(host.ai_store.turns(conversation_id)), 2)
+
+                with FakeCodex(None, code=1, log="not logged in"):
+                    self.assertTrue(tab.generate_ai_json())
+                    pump(lambda: not tab.busy)
+                self.assertEqual(tab.content_editor.source(), original)
+                self.assertIn("đăng nhập", tab.status.cget("text"))
+                self.assertTrue(str(tab.fill_json_button.cget("state")) == "normal")
+
+                # A result arriving after a new manual edit must remain in history.
+                with FakeCodex(document, released=False) as codex:
+                    self.assertTrue(tab.generate_ai_json())
+                    tab.text.insert("end", " ")
+                    edited = tab.content_editor.source()
+                    codex.release.set()
+                    pump(lambda: not tab.busy)
+                self.assertEqual(tab.content_editor.source(), edited)
+                self.assertIn("Nạp JSON gần nhất", tab.status.cget("text"))
+
+                before = len(host.ai_store.turns(conversation_id))
+                with FakeCodex(document, released=False) as codex:
+                    self.assertTrue(tab.generate_ai_json())
+                    pump(lambda: len(codex.processes) == 1)
+                    tab.cancel_job()
+                    pump(lambda: not tab.busy)
+                    self.assertTrue(codex.processes[0].killed)
+                self.assertEqual(tab.content_editor.source(), edited)
+                self.assertEqual(len(host.ai_store.turns(conversation_id)), before)
+                tab.mark_clean()
+                other.mark_clean()
+            finally:
+                host.close()
+                errors.stop()
+            host = App(data_dir=directory)
+            host.withdraw()
+            try:
+                self.assertEqual(host.active_tab.ai_conversation_id.get(), conversation_id)
+                self.assertEqual(host.active_tab.ai_prompt.get(), "Tạo 5 câu tiếng Anh")
+                self.assertEqual(len(host.ai_store.turns(conversation_id)), before)
+            finally:
+                host.close()
+
+
+if __name__ == "__main__":
+    unittest.main()

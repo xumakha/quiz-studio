@@ -21,7 +21,7 @@ USER_DEFAULTS = {
     "logo_watermark_enabled": True,
     "music_volume": 12, "reveal": False,
     "ending_text": DEFAULT_ENDING_TEXT,
-    "openai_model": "gpt-4.1-mini", "openai_conversation_id": "", "openai_prompt": "",
+    "ai_model": "gpt-6-luna", "ai_effort": "medium", "ai_conversation_id": "", "ai_prompt": "",
     "left_logo_enabled": True, "right_chibi_enabled": True,
 }
 
@@ -39,7 +39,8 @@ class UserSettingsStore:
         from engine import VOICES
         from video_themes import TEMPLATES
         choices = {"voice": VOICES, "en_voice": [k for k, v in VOICES.items() if v.startswith("en") or v == "google:en"],
-                   "resolution": ["1080 × 1920", "720 × 1280"], "video_template": TEMPLATES}
+                   "resolution": ["1080 × 1920", "720 × 1280"], "video_template": TEMPLATES,
+                   "ai_effort": ["low", "medium", "high"]}
         choices.update({key: choices["en_voice"] for key in ("dialogue_voice_a", "dialogue_voice_b")})
         ranges = {"rate": (-50, 100), "pitch": (-50, 50), "countdown": (1, 30), "music_volume": (0, 100)}
         result = dict(USER_DEFAULTS)
