@@ -100,11 +100,43 @@ class CodexVideoTests(unittest.TestCase):
             elif isinstance(value, list):
                 for child in value:
                     walk(child)
-        for mode in (*REGISTRY, "mixed"):
+        for mode in (*REGISTRY, "mixed", "auto"):
             with self.subTest(mode=mode):
                 schema = output_schema(mode)
                 walk(schema)
-                self.assertEqual(schema["properties"]["mode"]["enum"], [mode])
+                self.assertEqual(schema["properties"]["mode"]["enum"], list(REGISTRY) if mode == "auto" else [mode])
+                self.assertEqual(schema["properties"]["items"]["minItems"], 1)
+
+    def test_auto_accepts_mode_changes_and_replays_content_for_rotation_and_edits(self):
+        previous = sample_document("multiple_choice")
+        self.store.append(self.conversation["id"], "video tiếp theo", json.dumps(previous), "test")
+        for mode, request in (("fill_blank", "video tiếp theo"),
+                              ("true_false", "Video tiếp theo dạng đúng sai"),
+                              ("guess_word", "không ABCD, đoán từ"),
+                              ("multiple_choice", "video mới cùng dạng vừa rồi")):
+            with self.subTest(mode=mode), FakeCodex(sample_document(mode)) as codex:
+                document = json.loads(self.generate("auto", request))
+                self.assertEqual(document["mode"], mode)
+                sent = codex.processes[0].stdin.data.decode("utf-8")
+                self.assertIn("selected_mode: auto", sent)
+                self.assertIn("exclude the latest recent_video", sent)
+                self.assertIn(previous["items"][0]["question"], sent)
+                self.assertIn('"mode": "multiple_choice"', sent)
+                self.assertIn("caption in the root caption string", sent)
+
+    def test_schema_includes_prompt_fields_and_true_false_shapes(self):
+        blank = output_schema("fill_blank")["properties"]["items"]["items"]["properties"]
+        self.assertIn("prompt", blank)
+        self.assertIn("completed_sentence", blank)
+        self.assertIn("thinking_seconds", blank)
+        variants = output_schema("true_false")["properties"]["items"]["items"]["anyOf"]
+        self.assertEqual(variants[0]["properties"]["answer"]["enum"], [True])
+        self.assertNotIn("correction", variants[0]["properties"])
+        self.assertEqual(variants[1]["properties"]["answer"]["enum"], [False])
+        self.assertIn("correction", variants[1]["required"])
+        for kind in REGISTRY:
+            document = codex_video.generation_sample(kind)
+            codex_video.parse_questions(json.dumps(document))
 
     def test_generation_all_types_persists_and_sends_context_through_stdin(self):
         for mode in (*REGISTRY, "mixed"):

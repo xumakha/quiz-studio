@@ -1,4 +1,5 @@
 """Generate Quiz Studio JSON through the Codex CLI signed in with a ChatGPT account."""
+import copy
 import json
 import os
 import shutil
@@ -77,6 +78,35 @@ class ConversationStore:
                        (conversation_id, prompt, source, model))
 
 
+def generation_sample(mode):
+    """Include supported fields absent from the minimal editor examples."""
+    document = sample_document(mode)
+    if mode != "mixed":
+        document["items"] = document["items"][:1]
+    for item in document["items"]:
+        item["thinking_seconds"] = document["settings"]["thinking_seconds"]
+        kind = item["type"]
+        if kind == "guess_word":
+            item.setdefault("context_hint", "Gợi ý tình huống bằng tiếng Việt.")
+            item.setdefault("ipa", "/ækˈtɪv.ə.ti/")
+        if kind in ("fill_blank", "true_false", "error_correction", "word_order"):
+            item["prompt"] = "Yêu cầu ngắn bằng tiếng Việt."
+        if kind == "fill_blank":
+            item["prompt"] = "Điền từ bắt đầu bằng i. Nghĩa: là."
+            item["completed_sentence"] = "[en]She is a student.[/en]"
+        elif kind == "error_correction":
+            item["prompt"] = "Tìm và sửa 1 lỗi sai."
+        elif kind == "true_false":
+            item["prompt"] = "Câu sau đúng ngữ pháp hay sai?"
+        elif kind == "word_order":
+            item["prompt"] = "Tôi thường thức dậy."
+            for token in item["tokens"]:
+                token["text"] = token["text"].replace("[en]", "").replace("[/en]", "")
+            item["tokens"][2]["text"] += "."
+            item["explanation"] = "[en]I usually get up.[/en]"
+    return document
+
+
 def output_schema(mode):
     """Build the strict JSON Schema (all keys required, no extras) from registry samples."""
     def schema(value):
@@ -91,19 +121,31 @@ def output_schema(mode):
             return {"type": "integer"}
         return {"type": "string"}
 
-    document = sample_document(mode)
+    automatic = mode in (None, "auto")
+    document = generation_sample("multiple_choice" if automatic else mode)
     document["caption"] = ""
     root = schema(document)
     root["properties"]["schema_version"] = {"type": "integer", "enum": [2]}
-    root["properties"]["mode"] = {"type": "string", "enum": [mode]}
+    root["properties"]["mode"] = {"type": "string", "enum": list(REGISTRY) if automatic else [mode]}
     variants = []
-    for kind in (REGISTRY if mode == "mixed" else [mode]):
-        item = schema(sample_document(kind)["items"][0])
+    for kind in (REGISTRY if automatic or mode == "mixed" else [mode]):
+        item = schema(generation_sample(kind)["items"][0])
         item["properties"]["type"] = {"type": "string", "enum": [kind]}
         if kind == "multiple_choice":
             item["properties"]["answer"] = {"type": "string", "enum": list("ABCD")}
+            item["properties"]["options"].update(minItems=4, maxItems=4)
+        if kind == "true_false":
+            # Correct statements need no correction; strict schemas require every
+            # property, so represent the two shapes as separate variants.
+            correct = copy.deepcopy(item)
+            correct["properties"]["answer"]["enum"] = [True]
+            del correct["properties"]["correction"]
+            correct["required"].remove("correction")
+            item["properties"]["answer"]["enum"] = [False]
+            variants.append(correct)
         variants.append(item)
-    root["properties"]["items"]["items"] = {"anyOf": variants} if mode == "mixed" else variants[0]
+    root["properties"]["items"].update(minItems=1,
+        items={"anyOf": variants} if len(variants) > 1 else variants[0])
     return root
 
 
@@ -170,10 +212,13 @@ def _history_text(store, conversation_id):
     lines = []
     for turn in turns:
         try:
-            title = json.loads(turn["source"]).get("title", "")
+            document = json.loads(turn["source"])
+            title = document.get("title", "")
         except (ValueError, AttributeError):
             title = ""
-        lines.append(f"- Yêu cầu: {turn['prompt']} → video: {title}")
+            document = {}
+        lines.append(f"- Yêu cầu: {turn['prompt']} → video: {title}\n"
+                     + "recent_video: " + json.dumps(document, ensure_ascii=False))
     return ("Các lượt trước trong hội thoại (không lặp lại nội dung đã tạo):\n" + "\n".join(lines) + "\n\n") if lines else ""
 
 
@@ -196,12 +241,29 @@ def build_prompt(store, conversation_id, prompt, mode, channel):
         "to get answer (ignoring [en] tags). word_order: unique token ids, answer_order contains each id once. "
         "dialogue: at least two turns, missing_turn_index is zero-based. translation language codes must be vi or en. "
         "guess_word.answer must be one English word, 2-20 ASCII letters; meaning_vi/context_hint/subject must not reveal that word." + NL
-        + f"Current channel: {channel}. Current mode: {mode}." + NL * 2]
+        + "items must be nonempty. Unless requested otherwise, create 10 items with 5 seconds thinking time. "
+        "fill_blank: replacing ___ with answer (without [en] tags) must exactly yield completed_sentence. "
+        "Return only JSON, with the posting caption in the root caption string even if the standing instructions "
+        "describe a Markdown response. This is the application's import format." + NL
+        + f"Current channel: {channel}. selected_mode: {mode or 'auto'}. "
+        + "supported_modes: " + json.dumps(list(REGISTRY)) + ". output_format: json_only." + NL * 2]
     if standing:
         parts.append("=== STANDING INSTRUCTIONS (follow exactly) ===" + NL + standing + NL
                      + "=== END STANDING INSTRUCTIONS ===" + NL * 2)
-    parts.append("Example structure (replace with original content):" + NL
-                 + json.dumps(sample_document(mode), ensure_ascii=False) + NL * 2)
+    if mode in (None, "auto"):
+        parts.append("Choose exactly one mode BEFORE writing items. The editor's current video does not select the mode. "
+                     "Use the mode explicitly requested in the CURRENT request; understand negation (không ABCD excludes "
+                     "multiple_choice). For revisions or requests to keep the same format, preserve the referenced mode. "
+                     "For a new video with no requested format (e.g. video tiếp theo), exclude the latest recent_video's "
+                     "mode if alternatives are available, then prefer less recently used modes. Respect the standing "
+                     "instructions' narrower list of modes. multiple_choice is NOT the default. "
+                     "All item types must equal the selected root mode; only multiple_choice uses options." + NL * 2)
+        examples = {kind: generation_sample(kind)["items"][0] for kind in REGISTRY}
+        parts.append("Item structures by mode (examples only, replace all content; do not copy their mode):" + NL
+                     + json.dumps(examples, ensure_ascii=False) + NL * 2)
+    else:
+        parts.append("Example structure (replace with original content):" + NL
+                     + json.dumps(generation_sample(mode), ensure_ascii=False) + NL * 2)
     parts.append(_history_text(store, conversation_id) + "Yêu cầu hiện tại: " + prompt.strip() + NL)
     if standing:
         parts.append(NL + "Before answering, check that the result obeys every point of the standing instructions." + NL)
@@ -265,7 +327,7 @@ def generate_video(store, conversation_id, model, prompt, mode, channel, cancel,
     try:
         document = json.loads(source)
         parse_questions(source)
-        if document.get("mode") != mode:
+        if mode not in (None, "auto") and document.get("mode") != mode:
             raise ValueError("Dạng video không khớp lựa chọn.")
     except (ValueError, TypeError, KeyError) as error:
         raise ValueError(f"JSON do AI tạo chưa hợp lệ: {error}. Nội dung hiện tại được giữ nguyên.") from None

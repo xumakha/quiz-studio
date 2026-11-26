@@ -78,6 +78,8 @@ class AppCodexTests(unittest.TestCase):
                         self.assertTrue(other.generate_ai_json())
                         info.assert_not_called()
                     pump(lambda: len(codex.processes) == 2)
+                    for process in codex.processes:
+                        self.assertIn("selected_mode: auto", process.stdin.data.decode("utf-8"))
                     codex.release.set()
                     pump(lambda: not tab.busy and not other.busy)
                 host.select_tab(tab)
@@ -87,6 +89,16 @@ class AppCodexTests(unittest.TestCase):
                 self.assertEqual(tab.content_editor.source(), original)
                 tab.validate()
                 self.assertEqual(len(host.ai_store.turns(conversation_id)), 2)
+
+                # A tab showing ABCD can generate a different format immediately.
+                with FakeCodex(sample_document("fill_blank")):
+                    tab.ai_prompt.set("video tiếp theo dạng điền từ")
+                    self.assertTrue(tab.generate_ai_json())
+                    pump(lambda: not tab.busy)
+                self.assertEqual(tab.content_editor.mode, "fill_blank")
+                self.assertEqual(json.loads(tab.content_editor.source())["mode"], "fill_blank")
+                tab.content_editor.write(original)
+                tab.ai_prompt.set("Tạo 5 câu tiếng Anh")
 
                 with FakeCodex(None, code=1, log="not logged in"):
                     self.assertTrue(tab.generate_ai_json())

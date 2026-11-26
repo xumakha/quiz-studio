@@ -335,7 +335,8 @@ class VideoTab(tk.Frame):
             return False
         from codex_video import generate_video
         conversation = self.ai_conversation_id.get()
-        mode, model, channel = self.content_editor.mode, self.ai_model.get(), self.tab_name
+        # The editor detects the previous JSON's mode; it is not an AI format choice.
+        mode, model, channel = "auto", self.ai_model.get(), self.tab_name
         effort = self.ai_effort.get()
         original = self.content_editor.source()
         self.ai_generating = True
@@ -898,7 +899,7 @@ class VideoTab(tk.Frame):
                     if self.cancel.is_set() or self.closing:
                         text = "Đã hủy nhận nội dung. Có thể nạp lại JSON đã tạo từ hội thoại."
                     elif self.content_editor.source() != text["original"]:
-                        text = "JSON đã tạo được lưu trong hội thoại. Bạn đã sửa bản nháp trong lúc chờ; bấm Đổi hội thoại → Nạp JSON gần nhất để dùng."
+                        text = "JSON đã tạo được lưu trong hội thoại. Bạn đã sửa bản nháp trong lúc chờ; bấm Prompt của tab → Nạp JSON gần nhất để dùng."
                     else:
                         self.apply_generated_json(text["ai_source"])
                         text = "Đã tự tạo và điền JSON, cập nhật xem trước. Bấm Xuất video khi sẵn sàng."
