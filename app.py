@@ -817,11 +817,43 @@ class VideoTab(tk.Frame):
             return "Đã phát giọng nghe thử."
         self.start_job(job)
 
+    def choose_export_folder(self):
+        current = self.export_folder.get()
+        path = filedialog.askdirectory(parent=self.winfo_toplevel(),
+            title=f"Chọn thư mục xuất video — {self.tab_name}",
+            initialdir=current if current and Path(current).is_dir() else None, mustexist=True)
+        if not path:
+            return
+        try:
+            folder = str(Path(path).resolve())
+            self.user_store.save({**self.user_settings(), "export_folder": folder})
+        except (OSError, ValueError, tk.TclError) as error:
+            messagebox.showerror("Không lưu được thư mục xuất", str(error), parent=self.winfo_toplevel())
+            return
+        self.export_folder.set(folder)
+        self.status.configure(text=f"Đã lưu thư mục xuất cho {self.tab_name}: {folder}")
+
     def export(self):
         if self.busy or not self.validate():
             return
-        filename = datetime.now().strftime("%d-%m-%Y-%Hh%M%S") + f"-tab-{self.number}.mp4"
-        path = filedialog.asksaveasfilename(defaultextension=".mp4", initialfile=filename, filetypes=[("Video MP4", "*.mp4")])
+        now = datetime.now()
+        filename = now.strftime("%d-%m-%Y-%Hh%M%S") + f"-tab-{self.number}.mp4"
+        try:
+            if self.export_folder.get():
+                directory = Path(self.export_folder.get()).resolve() / f"{now.day}-{now.month}"
+                directory.mkdir(parents=True, exist_ok=True)
+                destination = directory / filename
+                suffix = 2
+                while destination.exists() or os.path.normcase(str(destination.resolve())) in self.host.output_owners:
+                    destination = directory / f"{Path(filename).stem}-{suffix}.mp4"
+                    suffix += 1
+                path = str(destination)
+            else:
+                path = filedialog.asksaveasfilename(defaultextension=".mp4", initialfile=filename, filetypes=[("Video MP4", "*.mp4")])
+        except (OSError, ValueError) as error:
+            messagebox.showerror("Không tạo được thư mục xuất video",
+                f"Hãy kiểm tra thư mục hoặc chọn lại bằng nút Chọn thư mục.\n\n{error}", parent=self.winfo_toplevel())
+            return
         if not path:
             return
         try:
@@ -1280,6 +1312,7 @@ if __name__ == "__main__":
             from content_renderer import render_scene
             assert app.content_editor.mode == DEFAULT_MODE
             assert app.ai_panel.winfo_manager()
+            assert app.export_folder.get() == "" and app.choose_export_folder_button.winfo_manager()
             from codex_video import output_schema
             local_conversation = host.ai_store.create("Hội thoại kiểm tra", "Giải thích ngắn gọn.")
             app.ai_conversation_id.set(local_conversation["id"])
@@ -1332,6 +1365,7 @@ if __name__ == "__main__":
             for index, tab in enumerate(host.tabs):
                 tab.brand.set(f"PROFILE {index}")
                 tab.countdown.set(index + 3)
+                tab.export_folder.set(str(Path(check_data.name) / f"exports-{index}"))
             host.rename_tab(host.tabs[1], "Easy Prep đã lưu")
             host.select_tab(host.tabs[2])
             host.close()
@@ -1345,9 +1379,10 @@ if __name__ == "__main__":
             for index, tab in enumerate(host.tabs):
                 assert tab.brand.get() == f"PROFILE {index}"
                 assert tab.countdown.get() == index + 3
+                assert tab.export_folder.get() == str(Path(check_data.name) / f"exports-{index}")
             host.close()
             check_data.cleanup()
-            report.write_text(json.dumps({"ok": True, "questions": 2, "default_mode": DEFAULT_MODE, "content_types": len(REGISTRY), "ffmpeg": ffmpeg, "progress_and_output_button": True, "workspace_tabs": True, "profile_persistence": True, "video_history": True, "ai_configuration": True}), encoding="utf-8")
+            report.write_text(json.dumps({"ok": True, "questions": 2, "default_mode": DEFAULT_MODE, "content_types": len(REGISTRY), "ffmpeg": ffmpeg, "progress_and_output_button": True, "workspace_tabs": True, "profile_persistence": True, "export_folders": True, "video_history": True, "ai_configuration": True}), encoding="utf-8")
         except Exception as error:
             report.write_text(json.dumps({"ok": False, "error": str(error)}), encoding="utf-8")
             sys.exit(1)

@@ -74,12 +74,14 @@ class AppBackgroundTests(unittest.TestCase):
                       "video_template": "Tiếng Anh · Xanh sáng", "brand": "Mọt Chữ English",
                       "watermark_enabled": False, "read_options": False, "read_explanation": False, "speech": False,
                       "music_volume": 27, "reveal": True, "ending_text": "Cảm ơn bạn đã xem, hẹn gặp lại!",
-                      "ai_model": "gpt-6.2-sol", "ai_effort": "high", "ai_conversation_id": "my-local-conversation", "ai_prompt": "Tạo 5 câu",
+                      "export_folder": str(root / "video đã xuất"),
+                      "ai_model": "gpt-6.2-sol", "ai_effort": "high", "ai_conversation_id": "", "ai_prompt": "Tạo 5 câu",
                       "left_logo_enabled": False, "right_chibi_enabled": False, "logo_watermark_enabled": True}
             self.assertEqual(set(chosen), set(USER_DEFAULTS))
             host = App(data_dir=root / "data")
             host.withdraw()
             app = host.active_tab
+            chosen["ai_conversation_id"] = host.ai_store.create("Hội thoại cài đặt")["id"]
             try:
                 with patch("app.filedialog.askopenfilename", return_value=str(source)):
                     app.choose_media("background")

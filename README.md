@@ -5,14 +5,14 @@ App dùng chung một bộ mã nguồn và tự nhận hệ điều hành. Windo
 | Thao tác | Windows | macOS |
 | --- | --- | --- |
 | Khởi động | `run.bat` | `run.command` |
-| Đóng gói bản mới | `build.bat` → `release-openai/QuizStudio/QuizStudio.exe` | `build-macos.command` → `.app` |
+| Đóng gói bản mới | `build.bat` → `release-export-folders/QuizStudio/QuizStudio.exe` | `build-macos.command` → `.app` |
 | Môi trường Python | `.venv` | `.venv-macos` |
 
 Khi chuyển mã nguồn giữa hai máy, cài thư viện riêng bằng launcher trên mỗi máy; không sao chép môi trường Python. Bản `.exe`/`.app` cũ không tự cập nhật theo mã nguồn: cần đóng gói lại trên hệ điều hành tương ứng để dùng các sửa đổi mới. `run.bat` ưu tiên mở bản `.exe` đã có; nếu muốn dùng mã nguồn mới trực tiếp, chạy `.venv\Scripts\python.exe app.py` sau khi cài thư viện.
 
-Sau khi clone, cài Python 3.11 trở lên rồi chạy `run.bat` để cài thư viện và mở app từ mã nguồn nếu chưa có bản đóng gói. Chạy `build.bat` để tạo bản `.exe` tại `release-openai/QuizStudio`.
+Sau khi clone, cài Python 3.11 trở lên rồi chạy `run.bat` để cài thư viện và mở app từ mã nguồn nếu chưa có bản đóng gói. Chạy `build.bat` để tạo bản `.exe` tại `release-export-folders/QuizStudio`.
 
-Nhấp đúp **Mo-QuizStudio.bat** để mở bản mới nhất tại `release-openai/QuizStudio/QuizStudio.exe`. Khi chuyển sang máy khác, sao chép cả thư mục `release-openai/QuizStudio`, bao gồm `_internal`. Không chạy file trong thư mục `build-tabs`: đó là file đóng gói trung gian.
+Nhấp đúp **Mo-QuizStudio.bat** để mở bản mới nhất tại `release-export-folders/QuizStudio/QuizStudio.exe`. Khi chuyển sang máy khác, sao chép cả thư mục `release-export-folders/QuizStudio`, bao gồm `_internal`. Không chạy file trong thư mục `build-tabs`: đó là file đóng gói trung gian.
 
 ## Chạy trên macOS
 
@@ -75,7 +75,7 @@ Trong tab **Nền → Thư viện nền đã tải lên**, chọn ảnh hoặc v
 3. Trong tab Nền, chọn ảnh hoặc video nền (MP4, MOV, MKV, WebM, AVI, M4V), chọn nhạc và chỉnh mức làm tối, âm lượng. Video nền tự lặp, chạy liên tục qua các câu hỏi, được cắt giữa để phủ kín khung hình và tắt âm thanh gốc. Video chạy ngay trong khung xem trước và khi phát thử nội dung; đoạn kết vẫn dùng ảnh kết thúc riêng. Ảnh/video và nhạc nền được sao chép vào `%LOCALAPPDATA%\QuizStudio` để lần sau tự nạp lại, kể cả khi file gốc bị di chuyển hoặc xóa. Bỏ nền / nhạc nền xóa cả hai lựa chọn đã lưu.
 4. Trong tab Video, dùng lựa chọn Giao diện cho toàn bộ video để chuyển giữa Toán, Tiếng Anh, Quiz nhiều màu hoặc tự động theo môn học của câu đầu tiên. Mỗi video chỉ dùng một giao diện cho tất cả câu hỏi, đếm ngược và đáp án; xem trước cũng dùng giao diện đó. Bật/tắt watermark và sửa chữ; chọn độ phân giải.
 5. Kiểm tra & xem trước, chọn câu và bật hiện đáp án để xem bố cục. Danh sách câu hỏi cho phép chọn nhanh.
-6. Xuất video MP4, theo dõi phần trăm và bước xử lý. Khi hoàn tất, Mở trong thư mục chọn sẵn file video. Nút Hủy dừng tác vụ mà không ghi đè file đích chưa hoàn tất.
+6. Trong phần **Thư mục xuất của tab**, bấm **Chọn thư mục** để lưu nơi xuất riêng cho tab đang dùng, ví dụ `C:/documents/easy-prep`. Khi bấm **Xuất video**, app tự lưu MP4 vào thư mục con theo ngày-tháng của ngày bắt đầu xuất, ví dụ `easy-prep/8-12` cho ngày 8/12; nếu đã có thư mục thì dùng tiếp. Tên file có thời gian xuất và tự thêm số nếu trùng, giữ nguyên các video đã có. Lựa chọn thư mục được nhớ khi mở lại app; có thể bấm **Chọn thư mục** để đổi. Tab chưa chọn thư mục vẫn hiện hộp thoại lưu file như trước. Theo dõi phần trăm và bước xử lý; khi hoàn tất, **Mở trong thư mục** chọn sẵn file video. Nút **Hủy tác vụ** dừng xuất video.
 
 Video H.264/AAC, 30 fps, 9:16, 720×1280 hoặc 1080×1920. Một file chứa toàn bộ câu hỏi theo thứ tự: đọc câu hỏi/lựa chọn → đếm ngược → đáp án/giải thích. Không có tấm nền xám lớn bao quanh nội dung; dấu tick được vẽ bằng nét.
 
@@ -105,7 +105,7 @@ Thêm `"caption": "Nội dung đăng video\n#quiz"` ở cấp ngoài cùng, cùn
 - `engine.py`, `video_themes.py`, `video_classic.py`: giọng đọc, xuất MP4 và các mẫu video.
 - `preferences.py`, `workspace_profiles.py`: lưu cài đặt riêng theo tab và quản lý thư viện media dùng chung.
 - `requirements.txt`, `.venv`: thư viện chạy từ mã nguồn; `run.bat` hỗ trợ khởi động.
-- `build.bat`: đóng gói bản mới vào `release-openai`; đóng app trước khi đóng gói lại.
+- `build.bat`: đóng gói bản mới vào `release-export-folders`; đóng app trước khi đóng gói lại.
 - `test_*.py`: kiểm tra dữ liệu, render, chọn mẫu, watermark và lưu ảnh nền.
 
 Chạy kiểm tra: `.venv\Scripts\python.exe -m unittest discover -v`. Chạy từ mã nguồn cần Python 3.11 trở lên.

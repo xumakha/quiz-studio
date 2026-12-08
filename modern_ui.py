@@ -64,6 +64,7 @@ def build_ui(app, saved):
     app.video_template = tk.StringVar(master=app, value="Tự động theo môn học")
     app.brand = tk.StringVar(master=app, value="QUIZ STUDIO")
     app.ending_text = tk.StringVar(master=app)
+    app.export_folder = tk.StringVar(master=app)
     app.ai_model = tk.StringVar(master=app)
     app.ai_effort = tk.StringVar(master=app)
     app.ai_conversation_id = tk.StringVar(master=app)
@@ -107,6 +108,25 @@ def build_ui(app, saved):
     app.export_button = button(header, "Xuất video", app.export, primary=True, symbol="film", width=138)
     app.export_button.pack(side="right", padx=(10, 28))
     button(header, "Lưu JSON", app.save_json, symbol="save", width=110).pack(side="right")
+
+    export_location = box(app, "white", corner_radius=8, border_width=1, border_color=LINE)
+    export_location.pack(fill="x", padx=28, pady=(12, 0))
+    location_row = box(export_location)
+    location_row.pack(fill="x", padx=14, pady=(10, 4))
+    label(location_row, "Thư mục xuất của tab", 12, bold=True).pack(side="left", padx=(0, 12))
+    app.choose_export_folder_button = button(location_row, "Chọn thư mục", app.choose_export_folder,
+                                             symbol="folder", width=140)
+    app.choose_export_folder_button.pack(side="right", padx=(12, 0))
+    app.export_folder_entry = ctk.CTkEntry(location_row, textvariable=app.export_folder, state="readonly",
+        height=36, corner_radius=6, fg_color=BG, border_color=LINE, text_color=INK, font=("Segoe UI", 11))
+    app.export_folder_entry.pack(fill="x", expand=True)
+    folder_hint = label(export_location, "", 10, MUTED)
+    folder_hint.pack(anchor="w", padx=14, pady=(0, 8))
+    def update_folder_hint(*args):
+        folder_hint.configure(text="Tự lưu vào thư mục con ngày-tháng, ví dụ 8-12. Thư mục đã có sẽ được dùng tiếp."
+            if app.export_folder.get() else "Chưa chọn thư mục. Chọn một lần để những lần xuất sau tự lưu theo ngày.")
+    app.export_folder.trace_add("write", update_folder_hint)
+    update_folder_hint()
 
     footer = box(app, "white", corner_radius=0)
     footer.pack(side="bottom", fill="x")

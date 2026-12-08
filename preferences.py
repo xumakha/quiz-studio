@@ -21,6 +21,7 @@ USER_DEFAULTS = {
     "logo_watermark_enabled": True,
     "music_volume": 12, "reveal": False,
     "ending_text": DEFAULT_ENDING_TEXT,
+    "export_folder": "",
     "ai_model": "gpt-6-luna", "ai_effort": "medium", "ai_conversation_id": "", "ai_prompt": "",
     "left_logo_enabled": True, "right_chibi_enabled": True,
 }

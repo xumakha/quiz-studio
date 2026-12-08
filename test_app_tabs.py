@@ -78,6 +78,7 @@ class WorkspaceTabTests(unittest.TestCase):
                 "read_options": index != 1, "read_explanation": index == 2,
                 "speech": False, "music_volume": 20 + index, "reveal": index == 1,
                 "ending_text": f"Câu kết riêng {index}",
+                "export_folder": str(self.root / f"exports-{index}"),
                 "left_logo_enabled": index == 0, "right_chibi_enabled": index == 2,
                 "ai_model": f"gpt-6-luna-{index}", "ai_effort": ["low", "medium", "high"][index % 3], "ai_conversation_id": self.host.ai_store.create(f"Hội thoại {index}")["id"], "ai_prompt": f"Tạo {index} câu",
             }

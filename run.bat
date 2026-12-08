@@ -1,5 +1,9 @@
 @echo off
 cd /d "%~dp0"
+if exist "release-export-folders\QuizStudio\QuizStudio.exe" (
+  call Mo-QuizStudio.bat
+  exit /b
+)
 if exist "release-openai\QuizStudio\QuizStudio.exe" (
   call Mo-QuizStudio.bat
   exit /b

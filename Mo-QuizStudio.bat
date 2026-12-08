@@ -1,5 +1,11 @@
 @echo off
 cd /d "%~dp0"
+if exist "release-export-folders\QuizStudio\QuizStudio.exe" (
+  if exist "release-export-folders\QuizStudio\_internal\_tcl_data\init.tcl" (
+    start "" "release-export-folders\QuizStudio\QuizStudio.exe"
+    exit /b
+  )
+)
 if exist "release-openai\QuizStudio\QuizStudio.exe" (
   if exist "release-openai\QuizStudio\_internal\_tcl_data\init.tcl" (
     start "" "release-openai\QuizStudio\QuizStudio.exe"

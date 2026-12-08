@@ -47,5 +47,6 @@ build-chatgpt/
 build-chatgpt.log
 release-chatgpt/
 release-openai/
+release-export-folders/
 build-openai/
 build-openai.log
